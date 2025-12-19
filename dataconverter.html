@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Data Converter</title>
+  <style>
+    :root { --bg:#0b1220; --card:#101a33; --muted:#8aa0c7; --text:#e7eefc; --line:#22335e; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: radial-gradient(1200px 600px at 20% 0%, #13224a 0%, var(--bg) 55%);
+      color: var(--text); }
+    header { padding: 22px 18px; max-width: 1100px; margin: 0 auto; }
+    h1 { margin:0 0 6px 0; font-size: 20px; letter-spacing:.2px; }
+    .sub { color: var(--muted); font-size: 13px; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 18px 22px; display: grid; gap: 14px; }
+    .card { background: rgba(16,26,51,.88); border: 1px solid rgba(34,51,94,.7); border-radius: 14px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .row { display:flex; gap:10px; flex-wrap: wrap; align-items: center; }
+    label { font-size: 12px; color: var(--muted); }
+    select, input, button {
+      background: #0d1733; color: var(--text); border: 1px solid rgba(34,51,94,.8);
+      border-radius: 10px; padding: 10px 12px; outline: none;
+    }
+    button { cursor:pointer; }
+    button:hover { border-color: #3a58a5; }
+    .btn-primary { background: linear-gradient(180deg, #1a2e64 0%, #132556 100%); }
+    .btn-danger { background: #2b1530; border-color: #5b2b63; }
+    textarea {
+      width: 100%; min-height: 270px; resize: vertical; padding: 12px; border-radius: 12px;
+      border: 1px solid rgba(34,51,94,.8); background: #0b1430; color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 12.5px; line-height: 1.45;
+    }
+    .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 900px){ .grid2{ grid-template-columns:1fr; } }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+    .status { font-size: 12px; color: var(--muted); }
+    .status.ok { color: #8be9b3; }
+    .status.err { color: #ff9aa2; }
+    .pill { font-size: 11px; padding: 4px 8px; border-radius: 999px; border:1px solid rgba(34,51,94,.9); color: var(--muted); }
+    .right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Data Converter</h1>
+    <div class="sub">Convert JSON/CSV, prettify/minify JSON, Base64, and timestamps — all locally in your browser.</div>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="row">
+        <div>
+          <label for="tool">Tool</label><br />
+          <select id="tool">
+            <option value="json_csv">JSON → CSV</option>
+            <option value="csv_json">CSV → JSON</option>
+            <option value="json_pretty">JSON Prettify</option>
+            <option value="json_minify">JSON Minify</option>
+            <option value="b64_enc">Base64 Encode</option>
+            <option value="b64_dec">Base64 Decode</option>
+            <option value="epoch_iso">Epoch → ISO</option>
+            <option value="iso_epoch">ISO → Epoch</option>
+          </select>
+        </div>
+
+        <div id="opts" class="row" style="gap:10px;">
+          <div>
+            <label for="csvDelim">CSV delimiter</label><br />
+            <input id="csvDelim" value="," style="width:120px;" />
+          </div>
+          <div>
+            <label for="csvHeader">Header row</label><br />
+            <select id="csvHeader">
+              <option value="true" selected>Yes</option>
+              <option value="false">No</option>
+            </select>
+          </div>
+          <div>
+            <label for="jsonPath">JSON path (optional)</label><br />
+            <input id="jsonPath" placeholder="e.g. data.items" style="width:220px;" />
+          </div>
+        </div>
+
+        <div class="right">
+          <span class="pill" id="localBadge">100% local</span>
+          <button id="swapBtn">Swap</button>
+          <button class="btn-primary" id="convertBtn">Convert</button>
+          <button class="btn-danger" id="clearBtn">Clear</button>
+        </div>
+      </div>
+      <div class="hint" id="toolHint"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="row">
+          <div><strong>Input</strong></div>
+          <div class="right">
+            <button id="pasteBtn">Paste</button>
+            <button id="loadSampleBtn">Sample</button>
+          </div>
+        </div>
+        <textarea id="input" spellcheck="false" placeholder="Paste your data here..."></textarea>
+        <div class="status" id="inputStatus"></div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div><strong>Output</strong></div>
+          <div class="right">
+            <button id="copyBtn">Copy</button>
+            <button id="downloadBtn">Download</button>
+          </div>
+        </div>
+        <textarea id="output" spellcheck="false" placeholder="Output will appear here..."></textarea>
+        <div class="status" id="outputStatus"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  const toolEl = $("tool");
+  const inputEl = $("input");
+  const outputEl = $("output");
+  const hintEl = $("toolHint");
+  const optsEl = $("opts");
+  const csvDelimEl = $("csvDelim");
+  const csvHeaderEl = $("csvHeader");
+  const jsonPathEl = $("jsonPath");
+
+  const inputStatus = $("inputStatus");
+  const outputStatus = $("outputStatus");
+
+  const TOOL_HINTS = {
+    json_csv: "Input: JSON array of objects. Output: CSV. Optional JSON path lets you extract nested arrays (e.g. data.items).",
+    csv_json: "Input: CSV. Output: JSON array of objects (or arrays if no header row).",
+    json_pretty: "Input: JSON. Output: prettified JSON with indentation.",
+    json_minify: "Input: JSON. Output: minified JSON (no whitespace).",
+    b64_enc: "Input: text. Output: Base64 string (UTF-8 safe).",
+    b64_dec: "Input: Base64 string. Output: decoded text (UTF-8 safe).",
+    epoch_iso: "Input: Unix epoch (seconds or milliseconds). Output: ISO datetime in UTC.",
+    iso_epoch: "Input: ISO datetime (e.g. 2025-12-18T23:10:00Z). Output: epoch in ms and seconds."
+  };
+
+  function setStatus(el, msg, ok=true) {
+    el.textContent = msg || "";
+    el.className = "status " + (msg ? (ok ? "ok" : "err") : "");
+  }
+
+  function updateUIForTool() {
+    const t = toolEl.value;
+    hintEl.textContent = TOOL_HINTS[t] || "";
+    // show CSV/JSON specific opts only for json<->csv tools
+    const show = (t === "json_csv" || t === "csv_json");
+    optsEl.style.display = show ? "flex" : "none";
+  }
+
+  toolEl.addEventListener("change", updateUIForTool);
+  updateUIForTool();
+
+  function safeParseJSON(text) {
+    try { return { ok:true, value: JSON.parse(text) }; }
+    catch (e) { return { ok:false, error: e.message }; }
+  }
+
+  function getByPath(obj, path) {
+    if (!path) return obj;
+    const parts = path.split(".").map(p => p.trim()).filter(Boolean);
+    let cur = obj;
+    for (const p of parts) {
+      if (cur == null) return undefined;
+      cur = cur[p];
+    }
+    return cur;
+  }
+
+  function escapeCSVCell(v, delim) {
+    const s = (v === null || v === undefined) ? "" : String(v);
+    const needs = s.includes('"') || s.includes("\n") || s.includes("\r") || s.includes(delim);
+    if (!needs) return s;
+    return '"' + s.replaceAll('"', '""') + '"';
+  }
+
+  function jsonToCSV(json, delim=",") {
+    // Accept array of objects. Flatten non-primitive with JSON.stringify.
+    if (!Array.isArray(json)) throw new Error("JSON must be an array of objects.");
+    const rows = json;
+    const keys = Array.from(new Set(rows.flatMap(r => (r && typeof r === "object" && !Array.isArray(r)) ? Object.keys(r) : [])));
+    if (keys.length === 0) throw new Error("No object keys found to build CSV headers.");
+
+    const header = keys.join(delim);
+    const lines = rows.map(r => keys.map(k => {
+      const val = r?.[k];
+      if (val && typeof val === "object") return escapeCSVCell(JSON.stringify(val), delim);
+      return escapeCSVCell(val, delim);
+    }).join(delim));
+
+    return [header, ...lines].join("\n");
+  }
+
+  function parseCSV(text, delim=",") {
+    // Minimal CSV parser supporting quotes & escaped quotes.
+    // Returns array of rows (array of cells).
+    const rows = [];
+    let i = 0, cell = "", row = [], inQuotes = false;
+
+    function pushCell() { row.push(cell); cell = ""; }
+    function pushRow() { rows.push(row); row = []; }
+
+    while (i < text.length) {
+      const c = text[i];
+
+      if (inQuotes) {
+        if (c === '"') {
+          const next = text[i + 1];
+          if (next === '"') { cell += '"'; i += 2; continue; }
+          inQuotes = false; i++; continue;
+        } else {
+          cell += c; i++; continue;
+        }
+      } else {
+        if (c === '"') { inQuotes = true; i++; continue; }
+        if (c === delim) { pushCell(); i++; continue; }
+        if (c === "\n") { pushCell(); pushRow(); i++; continue; }
+        if (c === "\r") { // handle CRLF
+          const next = text[i + 1];
+          if (next === "\n") { pushCell(); pushRow(); i += 2; continue; }
+          pushCell(); pushRow(); i++; continue;
+        }
+        cell += c; i++; continue;
+      }
+    }
+    pushCell();
+    if (row.length > 1 || row[0] !== "" || rows.length) pushRow();
+    return rows.filter(r => r.some(x => x !== ""));
+  }
+
+  function csvToJSON(csvText, delim=",", hasHeader=true) {
+    const rows = parseCSV(csvText.trim(), delim);
+    if (rows.length === 0) return [];
+
+    if (hasHeader) {
+      const headers = rows[0].map(h => h.trim());
+      return rows.slice(1).map(r => {
+        const obj = {};
+        headers.forEach((h, idx) => obj[h || `col_${idx+1}`] = (r[idx] ?? ""));
+        return obj;
+      });
+    } else {
+      return rows.map(r => r.map(x => x ?? ""));
+    }
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin);
+  }
+
+  function base64ToUtf8(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array([...bin].map(ch => ch.charCodeAt(0)));
+    return new TextDecoder().decode(bytes);
+  }
+
+  function epochToISO(input) {
+    const raw = input.trim();
+    if (!raw) throw new Error("Provide an epoch value.");
+    const n = Number(raw);
+    if (!Number.isFinite(n)) throw new Error("Epoch must be a number.");
+    // If it looks like seconds (10 digits-ish), convert to ms.
+    const ms = (n < 1e12) ? Math.round(n * 1000) : Math.round(n);
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) throw new Error("Invalid epoch.");
+    return d.toISOString();
+  }
+
+  function isoToEpoch(input) {
+    const raw = input.trim();
+    if (!raw) throw new Error("Provide an ISO datetime.");
+    const d = new Date(raw);
+    const ms = d.getTime();
+    if (!Number.isFinite(ms)) throw new Error("Invalid ISO datetime.");
+    const sec = Math.floor(ms / 1000);
+    return JSON.stringify({ milliseconds: ms, seconds: sec }, null, 2);
+  }
+
+  function doConvert() {
+    setStatus(inputStatus, "");
+    setStatus(outputStatus, "");
+
+    const t = toolEl.value;
+    const inp = inputEl.value;
+
+    try {
+      let out = "";
+
+      if (t === "json_csv") {
+        const parsed = safeParseJSON(inp);
+        if (!parsed.ok) throw new Error("Invalid JSON: " + parsed.error);
+        const extracted = getByPath(parsed.value, jsonPathEl.value.trim());
+        out = jsonToCSV(extracted, csvDelimEl.value || ",");
+      }
+
+      if (t === "csv_json") {
+        const delim = csvDelimEl.value || ",";
+        const hasHeader = csvHeaderEl.value === "true";
+        const data = csvToJSON(inp, delim, hasHeader);
+        out = JSON.stringify(data, null, 2);
+      }
+
+      if (t === "json_pretty") {
+        const parsed = safeParseJSON(inp);
+        if (!parsed.ok) throw new Error("Invalid JSON: " + parsed.error);
+        out = JSON.stringify(parsed.value, null, 2);
+      }
+
+      if (t === "json_minify") {
+        const parsed = safeParseJSON(inp);
+        if (!parsed.ok) throw new Error("Invalid JSON: " + parsed.error);
+        out = JSON.stringify(parsed.value);
+      }
+
+      if (t === "b64_enc") out = utf8ToBase64(inp);
+      if (t === "b64_dec") out = base64ToUtf8(inp.trim());
+      if (t === "epoch_iso") out = epochToISO(inp);
+      if (t === "iso_epoch") out = isoToEpoch(inp);
+
+      outputEl.value = out;
+      setStatus(outputStatus, "Done ✓", true);
+    } catch (e) {
+      setStatus(outputStatus, String(e.message || e), false);
+    }
+  }
+
+  $("convertBtn").addEventListener("click", doConvert);
+
+  $("swapBtn").addEventListener("click", () => {
+    const a = inputEl.value;
+    inputEl.value = outputEl.value;
+    outputEl.value = a;
+    setStatus(outputStatus, "");
+  });
+
+  $("clearBtn").addEventListener("click", () => {
+    inputEl.value = "";
+    outputEl.value = "";
+    setStatus(inputStatus, "");
+    setStatus(outputStatus, "");
+  });
+
+  $("copyBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(outputEl.value);
+      setStatus(outputStatus, "Copied ✓", true);
+    } catch {
+      setStatus(outputStatus, "Copy failed (browser permissions).", false);
+    }
+  });
+
+  $("pasteBtn").addEventListener("click", async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      inputEl.value = t;
+      setStatus(inputStatus, "Pasted ✓", true);
+    } catch {
+      setStatus(inputStatus, "Paste failed (browser permissions).", false);
+    }
+  });
+
+  $("downloadBtn").addEventListener("click", () => {
+    const t = toolEl.value;
+    const ext =
+      (t.includes("csv")) ? "csv" :
+      (t.includes("json")) ? "json" :
+      (t.includes("b64")) ? "txt" :
+      "txt";
+
+    const blob = new Blob([outputEl.value], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `output.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  $("loadSampleBtn").addEventListener("click", () => {
+    const t = toolEl.value;
+    if (t === "json_csv" || t === "json_pretty" || t === "json_minify") {
+      inputEl.value = JSON.stringify({
+        data: {
+          items: [
+            { id: 1, name: "Alice", active: true, tags: ["a","b"] },
+            { id: 2, name: "Bob", active: false, tags: ["x"] }
+          ]
+        }
+      }, null, 2);
+      jsonPathEl.value = "data.items";
+    } else if (t === "csv_json") {
+      inputEl.value = "id,name,active\n1,Alice,true\n2,Bob,false\n";
+    } else if (t === "b64_enc" || t === "b64_dec") {
+      inputEl.value = "Hello, world 👋";
+    } else if (t === "epoch_iso") {
+      inputEl.value = String(Date.now());
+    } else {
+      inputEl.value = new Date().toISOString();
+    }
+    setStatus(inputStatus, "Loaded sample ✓", true);
+  });
+</script>
+</body>
+</html>
