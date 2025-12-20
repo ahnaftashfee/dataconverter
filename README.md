@@ -31,6 +31,7 @@ No frameworks. No backend. No build tools.
 ##  Author
 
 **Mohammad Tashfee**  
-GitHub: https://github.com/ahnaftashfee
+Computer Science @ UCONN
+
 
 
